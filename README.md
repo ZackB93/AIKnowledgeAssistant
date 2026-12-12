@@ -56,6 +56,5 @@ The remaining planned improvements are focused on completing the Azure integrati
 
 - [ ] **Azure Blob Storage:** Store original uploaded documents in Azure Blob Storage, maintain document references in SQL Server and support authorised document downloads.
 - [ ] **Azure Service Bus:** Replace RabbitMQ with Azure Service Bus for asynchronous message processing, including background consumers and failure handling.
-- [ ] **Final review:** Test the complete document upload, storage, download and messaging workflows, and update the project documentation.
 
 ---
