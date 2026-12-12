@@ -41,7 +41,7 @@
 
 KnowledgeAssistant is a full-stack application built to explore how modern .NET applications can integrate AI with a private knowledge base.
 
-Users can upload documents, process them into searchable chunks and ask questions through an AI chat interface. Relevant document content is retrieved and provided to the AI model as context before generating a response.
+Users can upload documents, process them into searchable chunks and ask questions through an AI chat interface. Relevant document content is retrieved and provided to the AI model as context before generating a response. The RAG pipeline also includes relevance filtering, context assessment and response grounding validation to help reduce unsupported answers.
 
 The project also includes authentication, role-based authorisation, document management, chat history, background processing and automated testing.
 
@@ -132,6 +132,8 @@ There is no sensitive or personal information within the database.
 * **SQL Server 2025 native `VECTOR(1536)` data type**
 * **SQL Server `VECTOR_DISTANCE` cosine similarity search**
 * **Retrieval-Augmented Generation**
+* **Document relevance filtering and context assessment**
+* **Response grounding validation to help reduce hallucinations**
 * **LLM Function / Tool Calling**
 
 ### Messaging & Background Processing
@@ -441,7 +443,9 @@ When a user asks a question, the question is converted into an embedding using t
 
 The search is performed in the database rather than loading all embeddings into the application for comparison. Results are ordered by distance, with the closest matching chunks returned first. The query is also restricted to documents belonging to the authenticated user and can optionally be limited to selected document IDs.
 
-Relevant chunks are then supplied to the AI model as context.
+Relevant chunks are then supplied to the AI model as context. Before an answer is generated, the application assesses whether the retrieved content contains sufficient information to answer the question. After generation, a grounding validation step checks whether the response's factual claims are supported by the retrieved document context. If the context is insufficient or the response cannot be verified, the application returns a safe fallback response rather than presenting an unsupported answer.
+
+These checks help reduce hallucinations but do not guarantee that every answer is correct; the assessment and validation are themselves AI-based checks.
 
 ```text
 Document
@@ -474,7 +478,10 @@ This allows the application to answer questions using its own documents rather t
 - EF Core is used to query SQL Server and execute `VECTOR_DISTANCE` within the database.
 - Cosine distance is sorted in ascending order, so the closest matches are returned first.
 - Search results are scoped to the user's own documents, with optional filtering by selected document IDs.
-- The current implementation uses exact vector distance search and returns the five closest matching chunks.
+- Retrieved chunks are filtered by a similarity threshold before being used as context.
+- Context assessment checks whether the retrieved content is sufficient to answer the question.
+- Response grounding validation checks generated factual claims against the retrieved context.
+- The current implementation uses exact vector distance search and retrieves candidate matching chunks before relevance filtering.
 
 ### Document Management
 
