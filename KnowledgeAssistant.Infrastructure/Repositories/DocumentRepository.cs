@@ -50,7 +50,7 @@ namespace KnowledgeAssistant.Infrastructure.Repositories
                         queryEmbedding)
                 })
                 .OrderBy(x => x.Distance)
-                .Take(5)
+                .Take(10)
                 .Select(x => new DocumentSearchResult
                 {
                     DocumentId = x.Chunk.DocumentId,

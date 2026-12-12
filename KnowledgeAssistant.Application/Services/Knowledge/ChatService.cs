@@ -41,6 +41,7 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
         private readonly IAISecurityService _aiSecurityService;
         private readonly IUserStatisticsTools _userStatisticsTools;
         private readonly IChatTools _chatTools;
+        private readonly IDocumentGroundingService _documentGroundingService;
         private readonly ILogger<ChatService> _logger;
 
         public ChatService(
@@ -51,6 +52,7 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
             IAISecurityService aiSecurityService,
             IUserStatisticsTools userStatisticsTools,
             IChatTools chatTools,
+            IDocumentGroundingService documentGroundingService,
             ILogger<ChatService> logger)
         {
             _chatRepository = chatRepository;
@@ -60,6 +62,7 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
             _aiSecurityService = aiSecurityService;
             _userStatisticsTools = userStatisticsTools;
             _chatTools = chatTools;
+            _documentGroundingService = documentGroundingService;
             _logger = logger;
         }
 
@@ -112,9 +115,35 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
 
             var relevantMemories = await _userMemoryService.GetRelevantMemoriesAsync(userId, chatMessageRequest.Content, ct);
 
-            var messages = BuildPrompt(ToAIMessages(chatMessages), documentSearchResults, relevantMemories);
+            string responseText;
 
-            var responseText = await GetSafeResponseTextAsync(messages, ct);
+            var canGenerateResponse = await CanGenerateResponseAsync(
+                chatMessageRequest.Content,
+                documentSearchResults,
+                chatMessageRequest.DocumentIds,
+                userId,
+                ct);
+
+            if (!canGenerateResponse)
+            {
+                responseText = "I couldn't find sufficient information in the selected documents to answer your question. Try rephrasing your question or providing additional documents.";
+            }
+            else
+            {
+                var messages = BuildPrompt(
+                    ToAIMessages(chatMessages),
+                    documentSearchResults,
+                    relevantMemories);
+
+                responseText = await GetSafeResponseTextAsync(messages, ct);
+
+                responseText = await ValidateGeneratedResponseAsync(
+                    chatMessageRequest.Content,
+                    responseText,
+                    documentSearchResults,
+                    userId,
+                    ct);
+            }
 
             var assistantMessage = await SaveAssistantMessageAsync(chatSession, responseText, ct);
 
@@ -122,7 +151,7 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
                 userId,
                 chatSession.Id,
                 chatMessageRequest.Content,
-                documentSearchResults.Any() ? string.Empty : responseText,
+                documentSearchResults.Any() || chatMessageRequest.DocumentIds is { Count: > 0 } ? string.Empty : responseText,
                 ct);
 
             var newTitle = await GenerateTitleIfRequiredAsync(chatSession, chatMessages, ct);
@@ -442,6 +471,58 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
             }
 
             return string.IsNullOrWhiteSpace(title) ? "New Chat" : title;
+        }
+
+        private async Task<bool> CanGenerateResponseAsync(string question, List<DocumentSearchResult> documentSearchResults, List<int>? documentIds, int userId, CancellationToken ct)
+        {
+            var requireDocumentEvidence = documentIds is { Count: > 0 };
+
+            if (!documentSearchResults.Any())
+            {
+                return !requireDocumentEvidence;
+            }
+
+            var assessment = await _documentGroundingService.AssessContextAsync(
+                question,
+                documentSearchResults,
+                ct);
+
+            if (!assessment.CanAnswer)
+            {
+                _logger.LogWarning(
+                    "Insufficient document context for user {UserId}. Reason: {Reason}",
+                    userId,
+                    assessment.Reason);
+            }
+
+            return assessment.CanAnswer;
+        }
+
+        private async Task<string> ValidateGeneratedResponseAsync(string question, string response, List<DocumentSearchResult> documentSearchResults, int userId, CancellationToken ct)
+        {
+            if (!documentSearchResults.Any())
+            {
+                return response;
+            }
+
+            var validation = await _documentGroundingService.ValidateResponseAsync(
+                question,
+                response,
+                documentSearchResults,
+                ct);
+
+            if (validation.IsGrounded)
+            {
+                return response;
+            }
+
+            _logger.LogWarning(
+                "Grounding validation failed for user {UserId}. Reason: {Reason}. Unsupported claims: {Claims}",
+                userId,
+                validation.Reason,
+                string.Join("; ", validation.UnsupportedClaims));
+
+            return "I couldn't verify that the generated response is fully supported by your documents. Please try rephrasing your question or providing additional information.";
         }
     }
 }

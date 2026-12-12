@@ -1,4 +1,5 @@
 using CallRatingService.API.Middleware;
+using DocumentFormat.OpenXml.Office2016.Drawing.ChartDrawing;
 using KnowledgeAssistant.API.Hubs;
 using KnowledgeAssistant.Application.Handlers;
 using KnowledgeAssistant.Application.Interfaces.Hubs;
@@ -173,6 +174,7 @@ builder.Services.AddScoped<ActivityAuditInterceptor>();
 builder.Services.AddScoped<IMessageHandler<SendEmailMessage>, SendEmailHandler>();
 builder.Services.AddScoped<IMessageHandler<InsertRecipientsChunkMessage>, InsertRecipientsChunkHandler>();
 builder.Services.AddScoped<INotificationRealtimeNotifier, NotificationRealtimeNotifier>();
+builder.Services.AddScoped<IDocumentGroundingService, DocumentGroundingService>();
 
 builder.Services.AddScoped<IChatRepository, ChatRepository>();
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();

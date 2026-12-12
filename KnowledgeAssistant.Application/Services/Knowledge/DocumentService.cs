@@ -23,6 +23,8 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
     {
         private const long MaxFileBytes = 10 * 1024 * 1024;
         private const int EmbeddingBatchSize = 64;
+        private const double MinimumSimilarity = 0.65;
+        private const int MaxSearchResults = 5;
 
         private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -140,6 +142,18 @@ namespace KnowledgeAssistant.Application.Services.Knowledge
 
             // SQL Server performs the similarity comparison.
             var searchResult = await _documentRepository.SearchSimilarChunksAsync(vector, documentIds, userId, ct);
+
+            // Remove chunks that don't meet the minimum relevance threshold.
+            var relevantResults = searchResult
+                .Where(x => x.Similarity >= MinimumSimilarity)
+                .Take(MaxSearchResults)
+                .ToList();
+
+            _logger.LogDebug(
+               "Document search returned {RetrievedCount} chunks, {RelevantCount} passed the similarity threshold of {Threshold}.",
+               searchResult.Count,
+               relevantResults.Count,
+               MinimumSimilarity);
 
             return searchResult;
         }
